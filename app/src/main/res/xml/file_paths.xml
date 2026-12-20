@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- „Váš dar": dar.pdf se z assets nakopíruje do cacheDir a otevře přes FileProvider -->
+    <cache-path name="dar" path="." />
+</paths>

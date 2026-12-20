@@ -16,8 +16,12 @@ import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.provider.MediaStore
 import android.util.Log
 import android.util.TypedValue
@@ -85,6 +89,11 @@ class SubtitleService : Service() {
     @Volatile private var audioEpoch = 0
     private var overlayText: TextView? = null
     private var wm: WindowManager? = null
+    /** Úvodní reklama po startu (jako Titulky_5): 15 s „Program Titulky - zdarma / softrobot.cz",
+     *  během ní se titulky jen schovávají a ukážou po uplynutí. */
+    @Volatile private var introActive = false
+    private var introPendingText: String? = null
+    private val introHandler = Handler(Looper.getMainLooper())
     private val srtBlocks = mutableListOf<Triple<Long, Long, String>>()   // CZ preklad
     private val origBlocks = mutableListOf<Triple<Long, Long, String>>()  // originalni text
     private var titulkyUri: android.net.Uri? = null
@@ -195,6 +204,7 @@ class SubtitleService : Service() {
         serviceStart.timeInMillis = System.currentTimeMillis()
 
         setupOverlay()  // MUST run on main thread — WindowManager.addView needs a Looper
+        showIntro()
         audioEpoch++
         val t = Thread({
             try {
@@ -215,6 +225,7 @@ class SubtitleService : Service() {
     private fun stopTitulky() {
         if (!running) { stopSelf(); return }
         running = false
+        cancelIntro()
         try { audioThread?.interrupt() } catch (_: Exception) {}
         try { wm?.removeView(overlayText) } catch (_: Exception) {}
         overlayText = null
@@ -630,7 +641,11 @@ class SubtitleService : Service() {
             Log.e(TAG, "preklad selhalo", e); text
         }
         Log.d(TAG, "CZ: $cz")
-        overlayText?.post { overlayText?.text = cz }
+        if (introActive) {
+            introPendingText = cz  // během úvodu jen schovat, ukáže se po 15 s
+        } else {
+            overlayText?.post { overlayText?.text = cz }
+        }
         appendSrt(text, cz)
         updateNotif("$src: $text")
     }
@@ -737,6 +752,36 @@ class SubtitleService : Service() {
         overlayText = tv
     }
 
+    /** Úvodní reklama po startu (stejná jako Titulky_5): 15 s dvě řádky v overlayi,
+     *  pak se ukáže případný schovaný titulek, jinak „Poslouchám…". */
+    private fun showIntro() {
+        introActive = true
+        introPendingText = null
+        val sb = SpannableStringBuilder("Program Titulky - zdarma\nsoftrobot.cz")
+        sb.setSpan(
+            ForegroundColorSpan(android.graphics.Color.parseColor("#ff2a2a")),
+            "Program Titulky - zdarma".length + 1, sb.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        overlayText?.text = sb
+        introHandler.postDelayed({ endIntro() }, 15_000)
+    }
+
+    private fun endIntro() {
+        if (!introActive) return
+        introActive = false
+        val pending = introPendingText
+        introPendingText = null
+        overlayText?.post { overlayText?.text = pending ?: "Poslouchám…" }
+    }
+
+    /** Zruší úvodní časovač (stop/onDestroy) — jinak by endIntro přepisoval overlay. */
+    private fun cancelIntro() {
+        introHandler.removeCallbacksAndMessages(null)
+        introActive = false
+        introPendingText = null
+    }
+
     // ---- notification ----
 
     private fun createNotifChannel() {
@@ -777,6 +822,7 @@ class SubtitleService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         running = false
+        cancelIntro()
         try { audioThread?.interrupt() } catch (_: Exception) {}
         // Než zavřeme modely, počkej, než audio thread dobehne — jinak by acceptWaveForm
         // volal na právě uvolněném Recognizeru (native use-after-free → SIGSEGV/SIGABRT).

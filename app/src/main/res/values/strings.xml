@@ -7,4 +7,6 @@
     <string name="btn_lang_fmt">Jazyk: %1$s ▼</string>
     <string name="dlg_lang_title">Vyber jazykový pár</string>
     <string name="lang_not_ready">Modely pro %1$s chybí (%2$s).\nUmístění: %3$s</string>
+    <string name="btn_gift">Váš dar</string>
+    <string name="gift_open_failed">Soubor dar.pdf nejde otevřít.</string>
 </resources>

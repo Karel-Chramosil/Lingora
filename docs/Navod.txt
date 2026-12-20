@@ -27,6 +27,14 @@ Jazyky
   už běží, přepne se pár živa za běhu (starý model se nejdřív uvolní z RAM).
 - Výchozí pár: EN → CZ
 
+Úvod a „Váš dar" (stejné jako Titulky_5)
+----------------------------------------
+- Po startu služby se v overlayi 15 s zobrazí úvodní reklama:
+  „Program Titulky - zdarma" (bílá) / „softrobot.cz" (červená). Během ní
+  se titulky jen schovávají a ukážou po uplynutí (jinak „Poslouchám…").
+- Tlačítko „Váš dar" na hlavní obrazovce otevře dar.pdf (assets, přes
+  FileProvider) — stejná funkce jako v Titulky_5.
+
 Zdroje modelů
 -------------
 - BUNDLED (v assets APK, funguje ihned): EN → CZ (překlad + ASR), CZ → CZ (pouze ASR)

@@ -15,6 +15,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 
 /**
  * Jednoduché UI: tlačítko START/STOP + status.
@@ -73,6 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         micButton.setOnClickListener { toggleMode(SubtitleService.MODE_MIC) }
         spkButton.setOnClickListener { toggleMode(SubtitleService.MODE_SPEAKER) }
+        findViewById<Button>(R.id.giftButton).setOnClickListener { openGift() }
 
         // Délka konverzace (1–40 s): ▼/▲ jako na PC verzi Titulky_5
         segValue = findViewById(R.id.segValue)
@@ -136,6 +139,25 @@ class MainActivity : AppCompatActivity() {
             return
         }
         sendStart(mode)
+    }
+
+    /** „Váš dar" — stejná funkce jako v Titulky_5 (open_gift): otevře dar.pdf.
+     *  PDF je v assets; Android 7+ neumí file:// URI, proto se nakopíruje do
+     *  cacheDir a otevře přes FileProvider. */
+    private fun openGift() {
+        try {
+            val out = File(cacheDir, "dar.pdf")
+            assets.open("dar.pdf").use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", out)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.gift_open_failed, Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

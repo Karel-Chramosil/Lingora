@@ -115,6 +115,17 @@
             android:drawableStart="@drawable/ic_speaker"
             android:drawablePadding="12dp"
             android:paddingHorizontal="24dp"
+            android:paddingVertical="16dp"
+            android:layout_marginBottom="16dp" />
+
+        <!-- Váš dar: stejná funkce jako v Titulky_5 — otevře docs/dar.pdf -->
+        <Button
+            android:id="@+id/giftButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_gift"
+            android:textSize="18sp"
+            android:paddingHorizontal="24dp"
             android:paddingVertical="16dp" />
     </LinearLayout>
 
