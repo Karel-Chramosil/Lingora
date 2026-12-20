@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Titulky mobil</string>
+    <string name="btn_mic">Mikrofon</string>
+    <string name="btn_speaker">Reproduktor</string>
+    <string name="lbl_seg_length">Délka konverzace</string>
+    <string name="btn_lang_fmt">Jazyk: %1$s ▼</string>
+    <string name="dlg_lang_title">Vyber jazykový pár</string>
+    <string name="lang_not_ready">Modely pro %1$s chybí (%2$s).\nUmístění: %3$s</string>
+</resources>

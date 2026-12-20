@@ -1,0 +1,134 @@
+INSTALACE — Titulky mobil (Android)
+====================================
+Plně offline aplikace pro live titulky: audio (mikrofon nebo reproduktor)
+→ Vosk ASR (EN) → překlad EN→CZ (int8 ONNX) → overlay + dual SRT.
+
+Obsah tohto souboru:
+  A) Vývojové prostředí na jiném PC (build APK ze zdrojových kódů)
+  B) Instalace aplikace na jiný mobil (bez PC)
+  C) Instalace přes adb (z vývojového PC)
+  D) Oprávnění při prvním spuštění
+  E) Řešení problémů
+
+--------------------------------------------------------------------
+A) VÝVOJOVÉ PROSTŘEDÍ NA JINÉM PC (Windows)
+--------------------------------------------------------------------
+Třeba nainstalovat (vše free):
+
+1. JDK 17 (Java Development Kit)
+   winget install Microsoft.OpenJDK.17
+   → instaluje se do C:\Program Files\Microsoft\jdk-17.*
+   Ověření: java -version (má být 17.x)
+
+2. Android SDK (command-line tools)
+   - Stáhnout "Command line tools only" z https://developer.android.com/studio
+   - Rozbalit do C:\Users\<jméno>\android-sdk
+   - POZOR (git-bash): sdkmanager potřebuje JAVA_HOME ve FORMÁTU WINDOWS
+     (C:/Program Files/...), ne MSYS /c/...:
+       export JAVA_HOME="C:/Program Files/Microsoft/jdk-17.0.21.103-hotspot"
+   - ZIP rozbalí do cmdline-tools\bin — přesunout obsah do
+     cmdline-tools\latest\ (sdkmanager očekává tuto strukturu)
+   - Přijmout licence (v git-bash `yes |` selhává na tcsetattr):
+       for i in $(seq 1 20); do echo y; done | sdkmanager --licenses
+   - Nainstalovat balíčky:
+       sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+3. Gradle 8.13
+   - Stáhnout https://services.gradle.org/distributions/gradle-8.13-bin.zip
+   - Rozbalit do C:\tools\gradle-8.13
+   - Projekt NEobsahuje gradlew — volat přímo:
+       C:/tools/gradle-8.13/bin/gradle.bat
+
+4. Zdrojový projekt
+   - Zkopírovat celý adresář C:\Titulky_mobil na nové PC
+     (nebo aspoň app\ + build.gradle.kts + settings.gradle.kts +
+      gradle.properties; adresáře models\ a .venv-export\ jsou pouze
+      exportové artefakty, ke buildu APK nejsou potřeba)
+   - V local.properties UPRAVIT sdk.dir na cestu k Android SDK:
+       sdk.dir=C\:\\Users\\<jméno>\\android-sdk
+
+5. Build APK
+   - V git-bash (s JAVA_HOME ve formátu Windows, viz výše):
+       cd C:\Titulky_mobil
+       C:/tools/gradle-8.13/bin/gradle.bat :app:assembleDebug --console=plain
+   - Výsledek: app\build\outputs\apk\debug\app-debug.apk (~310 MB)
+   - Incremental rebuildy ~5–20 s; clean: gradle.bat clean
+   - POZOR: PRVNÍ build potřebuje internet (stáhne závislosti z
+     google()/mavenCentral() do ~/.gradle). Pak je build offline.
+     Samotná aplikace běží plně OFFLINE — internet k běhu není potřeba.
+
+Modely (jsou zabalené v APK v assets/):
+   - vosk-model-en.zip (~42 MB) — Vosk ASR EN
+   - models/ (encoder+decoder int8 ONNX, ~142 MB) — překlad EN→CZ
+  Nové Vosk modely: https://alphacephei.com/vosk/models
+   (EN: vosk-model-small-en-us-0.15; CZ: vosk-model-small-cz-0.4-rhasspy —
+    pozor, "-cz-" ve jméně 404uje; kontrolujte velikost souboru, ne jen stav)
+
+--------------------------------------------------------------------
+B) INSTALACE APLIKACE NA JINÝ MOBIL (bez PC)
+--------------------------------------------------------------------
+Požadavky:
+   - Android 8.0+ (minSdk 26). Ověřeno na Samsung Galaxy A25 5G, Android 16.
+   - Režim REPRODUKTOR (AudioPlaybackCapture) vyžaduje Android 10+.
+   - Volná RAM: aplikace za běhu spotřebovává ~1,2 GB.
+
+Postup:
+   1. Zkopírovat app-debug.apk do telefonu (USB kabel/MTP, e-mail, cloud,
+      libovolně — APK je soběstačné, internet k běhu není potřeba).
+   2. Na telefonu povolit instalaci z neznámých zdrojů
+      (Nastavení → Bezpečnost/Ochrana → Instalace neznámých aplikací —
+       název se liší podle výrobce; při prvním pokusu Android zeptá samostatně).
+   3. Spustit APK v průzkumníkovi souborů → Instalace → Hotovo.
+   4. Při prvním spuštění udělit oprávnění (viz sekce D).
+
+--------------------------------------------------------------------
+C) INSTALACE PŘES ADB (Z VÝVOJOVÉHO PC)
+--------------------------------------------------------------------
+   1. Na telefonu aktivovat Vývojářské možnosti:
+      Nastavení → O telefonu → Informace o softwaru → 7× klepnout
+      na "Build number" (sčítadlo se zmenší).
+   2. Zapnout Ladění přes USB (Nastavení → Vývojářské možnosti →
+      Ladění přes USB / USB debugging).
+   3. Připojit USB kabel; na telefonu potvrdit dialog "Povolit ladění USB?"
+      (zaškrtnout "Vždy dovolovat tomuto PC").
+   4. Na PC: adb devices (mělo by ukázat zařízení)
+      - Prázdné? Zkontrolovat: datový (ne nabíjecí) kabel; USB mód telefonu
+        (přenos souborů/MTP, ne nabíjení); na Windows Ovladače Samsung
+        (Samsung USB Driver, VID_04E8).
+      - WiFi adb: adb connect <IP telefonu>:5555
+   5. adb install -r app-debug.apk
+      POZOR: install -r zabije běžící službu — restartovat aplikaci.
+   6. Odinstalace: adb uninstall cz.chramosil.titulky_mobil
+
+--------------------------------------------------------------------
+D) OPRÁVNĚNÍ PŘI PRVNÍM SPUŠTĚNÍ
+--------------------------------------------------------------------
+   - MIKROFON: aplikace požádá o přístup k mikrofonu (režim MIKROFON).
+   - OVERLAY (titulky přes další aplikace): Nastavení → Aplikace →
+     Titulky mobil → "Zobrazovat přes jiné aplikace" → Povolit.
+   - REPRODUKTOR: vyžaduje MediaProjection consent dialog
+     ("Sdílet obrazovku"). Na Android 14+ se nabízí "Sdílet jednu
+     aplikaci" — výběr aplikace = potvrzení; systém otevře vybranou
+     aplikaci, ne hostitelskou (titulky se objeví po návratu).
+   - NOTIFIKACE (Android 13+): foreground service zobrazuje notifikaci.
+   - POZOR: telefonní hovor reproduktorem mód NEZACHYTÍ — Android blokuje
+     capture voice communication pro třetí aplikace (by design).
+     Zachytává: média (YouTube, Spotify, radio…), hry.
+
+Soubory SRT: /storage/emulated/0/Download/Titulky/
+  (original.srt + titulky.srt) — MAŽÍ SE PŘI KAŽDÉM SPUŠTĚNÍ SLUŽBY.
+
+--------------------------------------------------------------------
+E) ŘEŠENÍ PROBLÉMŮ
+--------------------------------------------------------------------
+   - "JAVA_HOME is set to an invalid directory" → JAVA_HOME nemá
+     windows formát (C:/... místo /c/...).
+   - sdkmanager "Please set the JAVA_HOME variable" → JAVA_HOME v MSYS
+     formátu; nastavit ve formátu Windows ve stejném shellu.
+   - "could not register audio policy" (reproduktor mód) → v
+     AudioPlaybackCaptureConfiguration smí být jen USAGE_MEDIA +
+     USAGE_GAME; USAGE_VOICE_COMMUNICATION vyžaduje signature oprávnění
+     CAPTURE_VOICE_COMMUNICATION_OUTPUT, které třetí aplikace nikdy nemá.
+   - adb devices prázdné → viz sekce C, bod 4.
+   - Titulky se nezobrazují přes jiné aplikace → chybí oprávnění overlay.
+   - Aplikace padá po reinstallu → install -r ukončil službu; restartovat.

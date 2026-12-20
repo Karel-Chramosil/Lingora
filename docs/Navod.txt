@@ -1,0 +1,119 @@
+Titulky mobil — návod
+======================
+
+Offline live titulky: audio (mikrofon nebo reproduktor) → ASR (ML Kit GenAI Basic
+on-device, fallback Vosk; CZ/UK vždy Vosk — ML Kit češtinu ani ukrajinštinu neumí)
+→ překlad opus-mt do CZ (int8 ONNX Runtime) → overlay titulků + dual SRT. Plně offline.
+
+Jazyky
+------
+- Tlačítko „Jazyk: … ▼" na hlavní obrazovce otevírá výběr 11 párů:
+  CZ → CZ, EN → CZ, DE → CZ, FR → CZ, IT → CZ, ES → CZ, PL → CZ, UK → CZ,
+  RUS → CZ, CHN → CZ, JP → CZ
+  (v zadání „E → CZ" = ES španělština, „UK → CZ" = ukrajinština)
+- ASR motor přepíná tlačítko „ASR: ML Kit ▼" / „ASR: Vosk ▼" (výchozí ML Kit).
+  ML Kit Basic podporuje EN, DE, FR, IT, ES, PL, RUS, CHN (cmn-Hans-CN),
+  JP (ja-JP) — ostatní (beta) jazyky; CZ a UK zůstávají vždy na Vosk.
+  První spuštění jazyka stáhne jeho balíček (jednou, internet), poté offline;
+  při nedostupnosti se automaticky použije Vosk. CZ → CZ je povinný pár,
+  ale ML Kit češtinu nepodporuje — zůstává Vosk small-cs (WER ~21 %).
+- Položky dialogu mají u sebe ✓ (připraveno k běhu) nebo „— model chybí"
+  (modely pro DISK pár ještě nejsou na úložišti — Toast hlásí, co a kde chybí).
+- stav k 14. 12. 2026: všech 9 původních párů připraveno (✓) — DISK modely
+  vyexportovány (tools/export_all_pairs.py) a napsány na úložiště zařízení přes adb.
+  CHN/JP přidány 20. 12. 2026 (ASR ML Kit + cascade XX→EN→CZ), modely
+  vyexportovány, ověřeny na PC (2/2) a pushnuty na zařízení přes adb.
+- Výběr se ukládá (SharedPreferences) a při prvním startu se použije; pokud služba
+  už běží, přepne se pár živa za běhu (starý model se nejdřív uvolní z RAM).
+- Výchozí pár: EN → CZ
+
+Zdroje modelů
+-------------
+- BUNDLED (v assets APK, funguje ihned): EN → CZ (překlad + ASR), CZ → CZ (pouze ASR)
+- CZ → CZ je SPECIÁL: žádný překlad — český hovor (mikrofon i reproduktor) se
+  pouze přepíše do titulků (passthrough, translator = null).
+- DISK (v úložišti zařízení): DE, ES, UK → CZ (přímý opus-mt překlad)
+  + FR, IT, PL, RUS, CHN, JP → CZ (cascade přes angličtinu: XX→EN + EN→CZ — přímé
+  opus-mt modely těchto směrů na HuggingFace neexistují, jen opačné směry)
+  * Modely vygeneruje tools/export_all_pairs.py (stažení HF repa → export do
+    ONNX → kvantizace QUInt8 → generování source_scores.json → stažení Vosk ASR)
+    a přes adb se napíšou do:
+    /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/<KÓD>/
+  * Povinné soubory: asr.zip (Vosk ASR zdrojového jazyka), encoder.onnx,
+    decoder.onnx (opus-mt int8 ONNX), vocab.json, source_scores.json
+  * source_scores.json v HF repach neexistuje — generuje se ze source.spm
+    (sentencepiece GetScore per piece = unigram log-probability pro Viterbi
+    segmentaci; overeno 0 mismatchů oproti vestavěnému EN→CZ souboru)
+  * meta.json: {"start_id": …, "eos_id": 0, "max_new": 64} — decoder_start_token_id
+    se liší podle páru (DE 58233, ES 58622, UK 62777, FR 59513, RUS 62517…),
+    čte se z generation_config.json repa, NIKDY se nepředpokládá 62508
+  * Při výběru páru se modely nactou do RAM a předchozí model se uvolní.
+  * Ověření překladu na PC: tools/verify_device_pairs.py (7/7 OK k 14. 12. 2026)
+- Plně offline, žádná závislost na cloudu
+
+Vyžadování oprávnění
+-------------------
+- Mikrofon: RECORD_AUDIO (požádá při prvním spuštění režimu mikrofon)
+- Overlay: SYSTEM_ALERT_WINDOW (pro zobrazení titulků přes ostatní aplikace)
+- Notifikace: POST_NOTIFICATIONS (Android 13+, pro foreground service)
+- Reproduktor (loopback): MediaProjection consent dialog (Android 10+)
+
+Režimy
+------
+- MIKROFON: snímá zvuk z mikrofonu (přirozené mluvení, přednášky)
+- REPRODUKTOR: AudioPlaybackCapture — zachytává zvuk z reproduktoru telefonu (video, rádio, hry)
+  * Android 14+ vyžaduje, aby FGS typu mediaProjection běžel před consent dialogem
+  * Reproduktor mód nefunguje pro telefonní hovory (Android blokuje USAGE_VOICE_COMMUNICATION pro third-party apps)
+
+Délka konverzace (1–40 s)
+---------------------------
+Ovladač na hlavní obrazovce: ▼ [hodnota] ▲
+- Určuje, po kolika vteřinách se vynutí konec úseku: pokud po X s nevyšel žádný
+  výstup (spojitá řeč bez ticha), služba vstříkne ticho → Vosk ukončí úsek →
+  titulek + překlad se okamžitě zobrazí/zapíší.
+- Ukládá se do SharedPreferences (přežije restart aplikace), lze měnit živě za běhu.
+- Výchozí hodnota: 5 s (nová instalace; existující instalace si ponechají uloženou hodnotu).
+- Doporučené nastavení (testováno na Samsung Galaxy A25, 12. 12. 2026):
+  * 1–3 s : překlad se zhoršuje — úsek je příliš krátký na kontext
+  * 4–6 s : nejlepší rovnováha kvality a odpovědi (doporučeno)
+  * 7+ s  : ztrácí se kontakt s mluvčím (velké zpoždění)
+
+Soubory SRT
+------------
+- Ukládají do MediaStore Downloads/Titulky/
+- original.srt: originální text (zdrojový jazyk aktivního páru)
+- titulky.srt: český překlad
+- Mažou se při každém startu služby (čistý stav)
+
+Zvukové režimy (AudioPlaybackCapture)
+---------------------------------------
+- USAGE_MEDIA + USAGE_GAME: video, rádio, hry (třetí aplikace mohou být zachyceny)
+- USAGE_VOICE_COMMUNICATION: záměrně neobsažen (Android 16 blokuje pro third-party apps)
+
+Známé problémy
+--------------
+- Syntetický `input tap` na některých zařízeních neaktivuje tlačítka — použijte keyevents (DPAD_DOWN/UP/CENTER)
+- MediaStore duplicity při častých restartech služby (vyřešeno cache URI + LIKE mazáním)
+- Rostoucí bez-past dekodovací smyčka (O(n²)) u dlouhých utterancí — E2E ~200–450 ms/věta na A25
+
+Technické detaily
+-----------------
+- Vosk: Model(filesDirPath) → Recognizer(model, 16000f) → acceptWaveForm(byte[],len) → endpoint → getFinalResult()
+- ONNX: encoder IN input_ids+attention_mask [B,S] → OUT last_hidden_state [B,S,512]
+- Decoder (bez-past): IN encoder_attention_mask, input_ids [B,S_dec], encoder_hidden_states [B,S_enc,512] → OUT logits [B,S_dec,62509]
+- Tokenizér: UNIGRAM; vocab.json 62 509 tokenů
+- Start token: 62508, EOS: 0, greedy decoding, max 64 tokenů, truncate 512
+
+Build
+-----
+- Gradle 8.13, JDK 17.0.21.103-hotspot
+- compileSdk 35, minSdk 26, targetSdk 35
+- ABI: arm64-v8a, armeabi-v7a, x86_64
+- Build command: JAVA_HOME="C:/Program Files/Microsoft/jdk-17.0.21.103-hotspot" gradle.bat :app:assembleDebug
+
+Zařízení testováno na
+----------------------
+- Samsung Galaxy A25 5G (SM-A256E), Android 16 / SDK 36
+- Spotřeba paměti za běhu: ~1,2 GB (měřeno 12. 12. 2026)
+- 6 GB RAM, 1080x2340, density 450
+- WiFi ADB: 10.0.1.10:5555

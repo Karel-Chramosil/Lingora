@@ -1,0 +1,22 @@
+# Build artefakty
+.gradle/
+.kotlin/
+build/
+app/build/
+*.apk
+*.aab
+
+# Python exportni venv (regenerovatelny)
+.venv-export/
+__pycache__/
+*.pyc
+
+# Zdrojove modely pro export (15 GB) — regeneruje tools/export_all_pairs.py
+# POZOR: jen kořenové /models/, NE app/src/main/assets/models/ (bundled EN→CZ)
+/models/
+
+# Lokální konfigurace stroje
+local.properties
+
+# Testovací audio
+test_en.wav

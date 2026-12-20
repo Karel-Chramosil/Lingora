@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: modra mluvnice s radky titulku (108x108) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- tela mluvnice (cyan) s ohonem dole vleva -->
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M26,28 h56 v36 h-34 l-14,14 v-14 h-8 z"/>
+    <!-- 1. radek titulku (tmavy prorez) -->
+    <path
+        android:fillColor="#1A1A2E"
+        android:pathData="M34,37 h40 v7 h-40 z"/>
+    <!-- 2. radek titulku (kratsi) -->
+    <path
+        android:fillColor="#1A1A2E"
+        android:pathData="M34,50 h24 v7 h-24 z"/>
+</vector>
