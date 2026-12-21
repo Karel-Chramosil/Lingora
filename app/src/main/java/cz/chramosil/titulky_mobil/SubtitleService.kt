@@ -74,6 +74,10 @@ class SubtitleService : Service() {
         @Volatile var asrEngine = "MLKIT"
         /** MediaProjection z consent dialogu — spotrebuje ho audio loop ve speaker rezimu. */
         @Volatile var pendingProjection: MediaProjection? = null
+        /** Úvodní reklama se ukáže jen jednou za spuštění aplikace (proces).
+         *  V companion objectu přežije i znovuvytvoření služby po stopSelf(),
+         *  ale po ukončení a novém startu programu se resetuje. */
+        @Volatile var introShownThisLaunch = false
     }
 
     @Volatile private var translator: TextTranslator? = null
@@ -752,9 +756,16 @@ class SubtitleService : Service() {
         overlayText = tv
     }
 
-    /** Úvodní reklama po startu (stejná jako Titulky_5): 15 s dvě řádky v overlayi,
-     *  pak se ukáže případný schovaný titulek, jinak „Poslouchám…". */
+    /** Úvodní reklama (stejná jako Titulky_5): 15 s dvě řádky v overlayi,
+     *  pak se ukáže případný schovaný titulek, jinak „Poslouchám…".
+     *  Zobrazí se jen jednou za spuštění aplikace — další starty přes
+     *  MIKROFON/REPRODUKTOR už reklamu neopakují. */
     private fun showIntro() {
+        if (introShownThisLaunch) {
+            overlayText?.text = "Poslouchám…"
+            return
+        }
+        introShownThisLaunch = true
         introActive = true
         introPendingText = null
         val sb = SpannableStringBuilder("Program Titulky - zdarma\nsoftrobot.cz")

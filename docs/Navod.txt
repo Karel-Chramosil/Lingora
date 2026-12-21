@@ -29,9 +29,10 @@ Jazyky
 
 Úvod a „Váš dar" (stejné jako Titulky_5)
 ----------------------------------------
-- Po startu služby se v overlayi 15 s zobrazí úvodní reklama:
+- Úvodní reklama se zobrazí jen jednou za spuštění programu (15 s v overlayi):
   „Program Titulky - zdarma" (bílá) / „softrobot.cz" (červená). Během ní
   se titulky jen schovávají a ukážou po uplynutí (jinak „Poslouchám…").
+  Další stisky MIKROFON/REPRODUKTOR reklamu už neopakují.
 - Tlačítko „Váš dar" na hlavní obrazovce otevře dar.pdf (assets, přes
   FileProvider) — stejná funkce jako v Titulky_5.
 
