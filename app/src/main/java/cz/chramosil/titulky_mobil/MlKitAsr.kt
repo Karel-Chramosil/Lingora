@@ -12,6 +12,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerRequest
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,8 +58,25 @@ class MlKitAsr(
      * Blokující — volat z background threadu (initModels), ne z main threadu.
      * @return true, když je rozpoznávání připravené k běhu.
      */
-    fun prepare(): Boolean = runBlocking {
-        try {
+    fun prepare(): Boolean {
+        // runBlocking vyhodí InterruptedException z joinBlocking i když catch uvnitř
+        // zachytí JobCancellationException — interrupt (STOP během načítání modelů)
+        // nesmí shodit start, spadneme na Vosk. Flag vyčistíme, ať ho nezdědí
+        // další suspend volání.
+        return try {
+            runBlocking { prepareSuspend() }
+        } catch (e: InterruptedException) {
+            Thread.interrupted()
+            Log.w(TAG, "prepare přerušeno — fallback na Vosk")
+            false
+        } catch (e: CancellationException) {
+            Log.w(TAG, "prepare zrušeno — fallback na Vosk")
+            false
+        }
+    }
+
+    private suspend fun prepareSuspend(): Boolean {
+        return try {
             val options = speechRecognizerOptions {
                 this.locale = locale
                 preferredMode = SpeechRecognizerOptions.Mode.MODE_BASIC

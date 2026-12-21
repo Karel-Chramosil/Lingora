@@ -215,10 +215,15 @@ class SubtitleService : Service() {
                 initModels()
                 updateNotif("Modely načteny — poslouchám (${modeName(mode)})")
                 audioLoop(mode)
+            } catch (e: InterruptedException) {
+                // STOP během načítání modelů — není chyba, jen tiché ukončení.
+                Log.i(TAG, "start přerušeno (STOP během načítání)")
+                running = false
+                stopSelf()
             } catch (e: Exception) {
                 Log.e(TAG, "start selhal", e)
                 running = false
-                updateNotif("Chyba: ${e.message}")
+                updateNotif("Chyba: ${e.message ?: e.javaClass.simpleName}")
                 stopSelf()
             }
         }, "titulky-init")
@@ -422,9 +427,13 @@ class SubtitleService : Service() {
                 initModels()
                 updateNotif("Modely načteny — poslouchám (${modeName(activeMode)}, ${pair?.label})")
                 audioLoop(activeMode)
+            } catch (e: InterruptedException) {
+                Log.i(TAG, "přepínání jazykového páru přerušeno")
+                running = false
+                stopSelf()
             } catch (e: Exception) {
                 Log.e(TAG, "přepínání jazykového páru selhalo", e)
-                updateNotif("Chyba: ${e.message}")
+                updateNotif("Chyba: ${e.message ?: e.javaClass.simpleName}")
                 running = false
                 stopSelf()
             }
