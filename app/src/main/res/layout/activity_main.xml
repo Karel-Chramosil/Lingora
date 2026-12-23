@@ -44,6 +44,40 @@
         android:paddingVertical="14dp"
         android:layout_marginBottom="16dp" />
 
+    <!-- Konverzační režim: [mikrofon CZ] [reproduktor cizí jazyk] vedle sebe.
+         Popisek druhého tlačítka = zdrojový jazyk vybraného páru (JAZYK ▼). -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="16dp">
+
+        <Button
+            android:id="@+id/convCzButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="CZ"
+            android:textSize="18sp"
+            android:drawableStart="@drawable/ic_mic"
+            android:drawablePadding="8dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="16dp" />
+
+        <Button
+            android:id="@+id/convSpkButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="EN"
+            android:textSize="18sp"
+            android:drawableStart="@drawable/ic_speaker"
+            android:drawablePadding="8dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="16dp" />
+    </LinearLayout>
+
     <!-- Délka konverzace: ▼ hodnota ▲ (1–40 s), jako na PC verzi -->
     <LinearLayout
         android:layout_width="match_parent"

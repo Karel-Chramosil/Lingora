@@ -1,0 +1,61 @@
+České titulky z mobilu zdarma – offline, bez cloudu
+
+21. prosince 2026
+
+[Obrázek: titulky_mobil_preklad.png – Titulky mobil na Samsungu Galaxy A25 5G, zapnutý překladč, stisknuté tlačítko MIKROFON]
+
+Představujeme aplikaci Titulky mobil, která překládá zahraniční videa a řeč do češtiny přímo v telefonu – lokálně, bez připojení k internetu a bez odesílání zvuku do cloudu.
+
+Sledovat zahraniční videa, živé přenosy, přednášky nebo online školení v cizím jazyce není pro každého snadné. Proto jsme vyvinuli aplikaci Titulky mobil pro Android. Zachytává zvuk z mikrofonu nebo z reproduktoru telefonu, automaticky rozpozná řeč, přeloží ji do češtiny a zobrazí titulky v reálném čase přímo na obrazovce – i přes jiné aplikace.
+
+Největší výhodou je, že celý proces probíhá přímo v zařízení uživatele. Program neodesílá zpracovaný zvuk do cloudových služeb ani na vzdálené servery. Po prvním stažení potřebných modelů funguje plně offline a může pomoci i neslyšícím, nedoslýchavým a nevidomým uživatelům.
+
+Cloudové aplikace pro titulky jsou dnes dostupné, ale trpí nekvalitou internetového připojení – pokud v dané lokalitě není dostatečný datový signál, titulky se zpožďují, přerušují nebo vůbec nepřijdou. Titulky mobil tento problém nemá: zpracování běží přímo v telefonu, takže funguje i bez sítě, v metru, na venkově nebo tam, kde je signál slabý.
+
+Pomoc pro běžné uživatele i zdravotně znevýhodněné
+
+Aplikace je určena všem, kteří sledují zahraniční obsah a chtějí mu lépe porozumět: studentům, učitelům, technikům, pracovníkům firem i lidem zajímajícím se o zahraniční zpravodajství nebo vzdělávací videa.
+
+Významnou pomoc může přinést také zdravotně znevýhodněným lidem. Automatické české titulky usnadňují přístup k informacím neslyšícím a nedoslýchavým uživatelům. Režim mikrofonu pak poslouží i jako přepis vlastní řeči – například při diktování poznámek.
+
+Dva režimy: mikrofon i reproduktor
+
+Režim MIKROFON snímá zvuk z mikrofonu – přirozené mluvení, přednášky, rozhovory. Režim REPRODUKTOR zachytává zvuk přehrávaný telefonem – videa, rádio, hry. Titulky se zobrazují v okně přes ostatní aplikace a současně se ukládají do dvou souborů SRT: original.srt s originálním textem a titulky.srt s českým překladem.
+
+Jedenáct jazykových párů
+
+Aplikace podporuje 11 párů do češtiny: CZ, EN, DE, FR, IT, ES, PL, UK, RUS, CHN a JP. Výchozí je EN → CZ. Některé jazyky se překládají přes angličtinu (FR, IT, PL, RUS, CHN, JP), protože přímé modely těchto směrů neexistují.
+
+Rozpoznávání řeči zajišťuje výchozí motor ML Kit GenAI Basic přímo na zařízení, při nedostupnosti automaticky přepne na Vosk. Překlad zajišťuje model Marian opus-mt v úsporné int8 verzi (ONNX Runtime). Při přepnutí jazyka se předchozí model uvolní z paměti.
+
+UPOZORNĚNÍ: CZ → CZ je slabší
+
+Pár CZ → CZ je speciální: žádný překlad se nedělá, česká řeč se pouze přepíše do titulků. A právě tento pár je slabší než ostatní – a to záměrně, kvůli úspoře RAM.
+
+Češtinu neumí ML Kit GenAI Basic ani ukrajinštinu, takže CZ → CZ zůstává na starém modelu Vosk small-cs. Ten je malý, aby se vešel do paměti běžných telefonů (testováno na Samsungu Galaxy A25 5G s 6 GB RAM, spotřeba aplikace za běhu je asi 1,2 GB), ale jeho přesnost je nižší – chybovost rozpoznávání je kolem 21 %. Větší český model pro tento účel neexistuje.
+
+U CZ → CZ proto počítejte s častějšími chybami v přepisu než u ostatních jazyků. Pro překlad z cizího jazyka do češtiny je aplikace přesnější; pro čistě český přepis je to zatím kompromis mezi kvalitou a úsporou paměti.
+
+Automatické přizpůsobení a nastavení
+
+Délku konverzace si uživatel nastaví od 1 do 40 sekund (výchozí 5 s). Na testovaném zařízení je nejlepší rovnováha kvality a odpovědi při 4–6 sekundách: kratší úseky mají málo kontextu pro překlad, delší ztrácejí kontakt s mluvčím.
+
+Aplikace vyžaduje Android 8.0 a výše; režim reproduktoru potřebuje Android 10+. Telefonní hovory reproduktorem zachytit nelze – Android to třetím stranám záměrně blokuje. Zachytávají se média, rádio i hry.
+
+Kde aplikaci získat
+
+Aplikace Titulky mobil je ke stažení do mobilu na GitHubu:
+
+https://github.com/Karel-Chramosil/Titulky_mobil
+
+Z repozitáře si stáhněte APK (app-debug.apk) a nainstalujte ho z neznámých zdrojů po povolení v nastavení telefonu. Podrobný postup je v souboru docs/Instalace.txt v projektu.
+
+První spuštění jazyka může jednou stáhnout jeho balíček; poté aplikace běží offline. Při prvním spuštění je potřeba povolit mikrofon, zobrazení přes jiné aplikace a u režimu reproduktoru souhlas se sdílením obrazovky.
+
+Budoucnost bez jazykových bariér
+
+Umělá inteligence během posledních let výrazně změnila možnosti automatického překladu a rozpoznávání řeči. To, co bylo ještě nedávno dostupné pouze ve velkých cloudových službách, dnes zvládne běžný telefon – včetně českých titulků v reálném čase.
+
+Projekt Titulky mobil ukazuje, že živé titulky a překlad mohou fungovat lokálně, bez předávání soukromých dat třetím stranám. Vedle běžných uživatelů může být významným pomocníkem také pro neslyšící, nedoslýchavé, nevidomé a slabozraké občany, kterým otevírá jednodušší přístup k informacím z celého světa.
+
+Autor: Karel Chramosil

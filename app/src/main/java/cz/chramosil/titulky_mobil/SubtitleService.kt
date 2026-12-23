@@ -54,6 +54,8 @@ class SubtitleService : Service() {
         const val ACTION_STOP = "cz.chramosil.titulky_mobil.action.STOP"
         const val ACTION_PREPARE_PROJECTION = "cz.chramosil.titulky_mobil.action.PREPARE_PROJECTION"
         const val ACTION_SET_LANG = "cz.chramosil.titulky_mobil.action.SET_LANG"
+        const val ACTION_CONV_CZ = "cz.chramosil.titulky_mobil.action.CONV_CZ"
+        const val ACTION_CONV_SPEAK = "cz.chramosil.titulky_mobil.action.CONV_SPEAK"
         const val EXTRA_MODE = "mode"
         const val EXTRA_LANG = "lang"
         const val EXTRA_RESULT_CODE = "result_code"
@@ -78,6 +80,11 @@ class SubtitleService : Service() {
          *  V companion objectu přežije i znovuvytvoření služby po stopSelf(),
          *  ale po ukončení a novém startu programu se resetuje. */
         @Volatile var introShownThisLaunch = false
+        // Konverzační režim (tlačítka CZ / cizí jazyk): fáze "", "CZ", "SPEAKING", "FOREIGN".
+        @Volatile var convActive = false
+        @Volatile var convPhase = ""
+        /** Poslední přeložená věta do cizího jazyka — přečte ji tlačítko 2. */
+        @Volatile var lastForeignText: String? = null
     }
 
     @Volatile private var translator: TextTranslator? = null
@@ -89,11 +96,19 @@ class SubtitleService : Service() {
     /** Zamykání uvolňování modelů — releaseModels (background) a onDestroy (main) nesmí
      *  volat vosk_model_free na stejném ptr souběžně (Vosk close NENÍ idempotentní!). */
     private val modelLock = Any()
+    /** Serializace přepínání fází konverzace (join starého threadu + release + init). */
+    private val transitionLock = Any()
     private var audioThread: Thread? = null
     @Volatile private var audioEpoch = 0
+    /** Konverzační poslech běží dál; po Délce konverzace bez nové věty titulek zmizí. */
+    @Volatile private var convMode = false
+    @Volatile private var convLastUtteranceAt = 0L
+    @Volatile private var convCleared = false
+    @Volatile private var convListenCz = false
+    private var speechSynth: SpeechSynth? = null
     private var overlayText: TextView? = null
     private var wm: WindowManager? = null
-    /** Úvodní reklama po startu (jako Titulky_5): 15 s „Program Titulky - zdarma / softrobot.cz",
+    /** Úvodní reklama po startu (jako Titulky_5): 3 s „Program Titulky - zdarma / softrobot.cz",
      *  během ní se titulky jen schovávají a ukážou po uplynutí. */
     @Volatile private var introActive = false
     private var introPendingText: String? = null
@@ -114,6 +129,8 @@ class SubtitleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopTitulky()
+            ACTION_CONV_CZ -> convCz()
+            ACTION_CONV_SPEAK -> convSpeak()
             ACTION_PREPARE_PROJECTION -> prepareProjectionFgs()
             ACTION_SET_LANG -> {
                 // Výběr jazyka z UI: zapamatuj pár, případně přepni modely za běhu
@@ -234,6 +251,9 @@ class SubtitleService : Service() {
     private fun stopTitulky() {
         if (!running) { stopSelf(); return }
         running = false
+        convActive = false; convPhase = ""; convMode = false; convCleared = false
+        try { speechSynth?.stop() } catch (_: Exception) {}
+        speechSynth = null
         cancelIntro()
         try { audioThread?.interrupt() } catch (_: Exception) {}
         try { wm?.removeView(overlayText) } catch (_: Exception) {}
@@ -442,6 +462,154 @@ class SubtitleService : Service() {
         t.start()
     }
 
+    // ---- Konverzační režim (tlačítka CZ / cizí jazyk) ----
+    /** Společný start pro konverzaci: FGS + overlay (jako startTitulky, bez SRT resetu). */
+    private fun convStartBase() {
+        running = true
+        activeMode = MODE_MIC
+        startForeground(NOTIF_ID, buildNotification("Konverzace — poslouchám CZ…"))
+        setupOverlay()
+        showIntro()
+    }
+
+    /**
+     * Bezpečný přepínání modelů při změně fáze: počká na starý audio thread
+     * (zachycený PŘED vytvořením nového), uvolní modely a načte nové.
+     * Když starý thread po 5 s ještě běží, přepnutí se ODLOŽÍ (modely se
+     * nesmí zavírat za běhu acceptWaveForm — nativní SIGABRT v libvosk).
+     */
+    private fun switchModels(prev: Thread?, init: () -> Unit): Boolean {
+        synchronized(transitionLock) {
+            if (prev != null && prev !== Thread.currentThread() && prev.isAlive) {
+                try { prev.join(5000) } catch (_: InterruptedException) {}
+                if (prev.isAlive) {
+                    Log.w(TAG, "přepnutí modelů odložené — starý audio thread ještě běží")
+                    return false
+                }
+            }
+            releaseModels()
+            init()
+            return true
+        }
+    }
+
+    /** Tlačítko 1 (mikrofon + CZ): poslech češtiny -> překlad do cizího jazyka. */
+    private fun convCz() {
+        if (convActive && convPhase == "CZ") { stopTitulky(); return }  // toggle off
+        val pair = Languages.byCode(activeLangCode) ?: return
+        if (pair.passthrough || !Languages.reverseReady(this, pair.source)) {
+            updateNotif("Chyba: reverzní model CZ→${pair.source} chybí na disku")
+            Log.w(TAG, "convCz: reverzní model pro ${pair.source} není připraven")
+            return
+        }
+        if (!running) convStartBase()
+        convActive = true
+        audioEpoch++
+        updateNotif("Poslouchám česky — řekni větu…")
+        val prev = audioThread
+        val t = Thread({
+            try {
+                if (!switchModels(prev) { initConvCzModels() }) return@Thread
+                convListenCz = true; convMode = true; convLastUtteranceAt = 0L; convCleared = false; convPhase = "CZ"
+                updateNotif("Poslouchám česky — řekni větu…")
+                audioLoop(MODE_MIC)
+            } catch (e: InterruptedException) {
+                Log.i(TAG, "konverzační poslech CZ přerušeno"); running = false; stopSelf()
+            } catch (e: Exception) {
+                Log.e(TAG, "konverzační poslech CZ selhal", e)
+                updateNotif("Chyba: ${e.message ?: e.javaClass.simpleName}"); running = false; stopSelf()
+            }
+        }, "titulky-conv-cz")
+        audioThread = t
+        t.start()
+    }
+
+    /** Tlačítko 2 (reproduktor + cizí jazyk): přečte poslední přeloženou větu,
+     *  po přečtení automaticky poslouchá v cizím jazyku a překládá do CZ. */
+    private fun convSpeak() {
+        val text = lastForeignText?.takeIf { it.isNotBlank() }
+        if (text == null) { updateNotif("Nejdřív řekni větu tlačítkem CZ"); return }
+        if (!running) return
+        val pair = Languages.byCode(activeLangCode) ?: return
+        audioEpoch++
+        convPhase = "SPEAKING"
+        updateNotif("Říkám: $text")
+        overlayText?.post { overlayText?.text = text }
+        val prev = audioThread
+        val t = Thread({
+            try {
+                if (!switchModels(prev) { }) return@Thread  // jen uvolnit modely, než se mluví
+                speechSynth?.stop()
+                speechSynth = SpeechSynth(this,
+                    onDone = { startConvForeign() },
+                    onUnavailable = { msg -> updateNotif("Chyba: $msg"); convPhase = "" })
+                if (!speechSynth!!.speak(text, Languages.ttsLocale(pair.source))) {
+                    // speak() při chybě už volá onUnavailable; jen vyčistíme fázi
+                    convPhase = ""
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "přečtení věty selhalo", e)
+                updateNotif("Chyba: ${e.message ?: e.javaClass.simpleName}"); convPhase = ""
+            }
+        }, "titulky-conv-speak")
+        audioThread = t
+        t.start()
+    }
+
+    /** Po přečtení: poslech v cizím jazyku (pár XX→CZ) -> překlad do CZ. */
+    private fun startConvForeign() {
+        // onDone může dorazit po tom, co uživatel už přepnul na jinou fázi — pak se ignoruje.
+        if (convPhase != "SPEAKING") return
+        val pair = Languages.byCode(activeLangCode)
+        updateNotif("Poslouchám ${pair?.source ?: ""} — řekni větu…")
+        val prev = audioThread
+        val t = Thread({
+            try {
+                if (!switchModels(prev) { initModels() }) return@Thread
+                convListenCz = false; convMode = true; convLastUtteranceAt = 0L; convCleared = false; convPhase = "FOREIGN"
+                audioLoop(MODE_MIC)
+            } catch (e: InterruptedException) {
+                Log.i(TAG, "konverzační poslech cizího jazyka přerušeno"); running = false; stopSelf()
+            } catch (e: Exception) {
+                Log.e(TAG, "konverzační poslech cizího jazyka selhal", e)
+                updateNotif("Chyba: ${e.message ?: e.javaClass.simpleName}"); running = false; stopSelf()
+            }
+        }, "titulky-conv-foreign")
+        audioThread = t
+        t.start()
+    }
+
+    /** Modely pro fázi CZ: Vosk čeština (bundled) + reverzní překlad CZ→cizí z disku.
+     *  ES nemá přímý model — cascade CZ→EN (CZ-EN) + EN→ES (EN-ES). */
+    private fun initConvCzModels() {
+        val pair = Languages.byCode(activeLangCode)!!
+        if (!Languages.reverseReady(this, pair.source)) {
+            throw IllegalStateException("Reverzní model CZ→${pair.source} chybí na disku")
+        }
+        val env = OrtEnvironment.getEnvironment()
+        fun loadTranslator(from: String, to: String): Translator {
+            val dir = Languages.pairDir(this, from, to)
+            val (startId, eosId, maxNew) = Languages.tokensDiskByDir(dir, "$from-$to")
+            return Translator(
+                env,
+                java.io.File(dir, "encoder.onnx").absolutePath,
+                java.io.File(dir, "decoder.onnx").absolutePath,
+                UnigramTokenizer.fromFiles(dir), startId, eosId, maxNew,
+            )
+        }
+        val via = Languages.REVERSE_CASCADE_VIA[pair.source]
+        translator = if (via != null) {
+            CascadeTranslator(loadTranslator("CZ", via), loadTranslator(via, pair.source))
+        } else {
+            loadTranslator("CZ", pair.source)
+        }
+        useMlKit = false
+        val voskDir = ensureVoskModel(Languages.byCode("CZ-CZ")!!)
+        voskModel = Model(voskDir.absolutePath)
+        recognizer = Recognizer(voskModel, 16000f)
+        Log.i(TAG, "konverzační modely: CZ→${pair.source} (reverzní, Vosk cs)")
+    }
+
     private fun extractAsset(assetPath: String, outName: String): String {
         val out = File(filesDir, outName)
         if (!out.exists() || out.length() == 0L) {
@@ -540,10 +708,16 @@ class SubtitleService : Service() {
                     if (useMlKit) {
                         mlWriter?.write(buf, 0, n)
                     } else {
+                        // acceptWaveForm + getFinalResult atomicky pod modelLock — releaseModels
+                        // (jiné vlákno) tak nemůže zavřít recognizer uprostřed nativního volání.
                         val asr = recognizer  // @Volatile snapshot — jedno čtení pole na chunk
-                        if (asr != null && asr.acceptWaveForm(buf, n)) {
+                        val finalJson = synchronized(modelLock) {
+                            if (asr == null || asr !== recognizer) null
+                            else if (asr.acceptWaveForm(buf, n)) asr.getFinalResult() else null
+                        }
+                        if (finalJson != null) {
                             lastOut = SystemClock.elapsedRealtime()
-                            handleUtterance(asr.getFinalResult())
+                            handleUtterance(finalJson)
                         }
                     }
                 }
@@ -560,18 +734,35 @@ class SubtitleService : Service() {
                     if (segmentSeconds in 1..40 && asr != null &&
                         SystemClock.elapsedRealtime() - lastOut >= segmentSeconds * 1000L
                     ) {
-                        var fired = false
-                        var i = 0
-                        while (running && i < 40) {  // max 4 s vnuceného ticha, obvykle stačí ~1 s
-                            if (asr.acceptWaveForm(zeros, zeros.size)) { fired = true; break }
-                            i++
+                        // Vstříknutí ticha + getFinalResult atomicky pod modelLock (viz výše).
+                        var finalJson: String? = null
+                        synchronized(modelLock) {
+                            if (asr === recognizer) {
+                                var i = 0
+                                while (running && i < 40) {  // max 4 s vnuceného ticha, obvykle stačí ~1 s
+                                    if (asr.acceptWaveForm(zeros, zeros.size)) { finalJson = asr.getFinalResult(); break }
+                                    i++
+                                }
+                            }
                         }
                         lastOut = SystemClock.elapsedRealtime()
-                        if (fired) {
+                        if (finalJson != null) {
                             Log.i(TAG, "watchdog: vynucena koncovka po $segmentSeconds s")
-                            handleUtterance(asr.getFinalResult())
+                            handleUtterance(finalJson)
                         }
                     }
+                }
+                // Konverzační režim: po Délce konverzace bez nové věty titulek zmizí,
+                // aby šlo říct opravenou větu. Poslech dál běží.
+                if (convMode && !convCleared && convLastUtteranceAt != 0L &&
+                    segmentSeconds in 1..40 &&
+                    SystemClock.elapsedRealtime() - convLastUtteranceAt >= segmentSeconds * 1000L
+                ) {
+                    convCleared = true
+                    if (convListenCz) lastForeignText = null  // stará věta už se nemá číst
+                    overlayText?.post { overlayText?.text = "" }
+                    updateNotif("Titulek zmizel — řekni větu znovu")
+                    Log.i(TAG, "konverzační titulek vymazán po $segmentSeconds s bez nové věty")
                 }
             }
         } catch (e: Exception) {
@@ -654,13 +845,18 @@ class SubtitleService : Service() {
             Log.e(TAG, "preklad selhalo", e); text
         }
         Log.d(TAG, "CZ: $cz")
+        if (convListenCz) lastForeignText = cz  // fáze CZ: uložit překlad pro tlačítko 2
         if (introActive) {
-            introPendingText = cz  // během úvodu jen schovat, ukáže se po 15 s
+            introPendingText = cz  // během úvodu jen schovat, ukáže se po 3 s
         } else {
             overlayText?.post { overlayText?.text = cz }
         }
         appendSrt(text, cz)
         updateNotif("$src: $text")
+        if (convMode) {  // konverzační poslech: restart časovače vymazání titulku
+            convLastUtteranceAt = SystemClock.elapsedRealtime()
+            convCleared = false
+        }
     }
 
     private fun parseVoskText(json: String?): String {
@@ -765,7 +961,7 @@ class SubtitleService : Service() {
         overlayText = tv
     }
 
-    /** Úvodní reklama (stejná jako Titulky_5): 15 s dvě řádky v overlayi,
+    /** Úvodní reklama (stejná jako Titulky_5): 3 s dvě řádky v overlayi,
      *  pak se ukáže případný schovaný titulek, jinak „Poslouchám…".
      *  Zobrazí se jen jednou za spuštění aplikace — další starty přes
      *  MIKROFON/REPRODUKTOR už reklamu neopakují. */
@@ -784,7 +980,7 @@ class SubtitleService : Service() {
             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
         overlayText?.text = sb
-        introHandler.postDelayed({ endIntro() }, 15_000)
+        introHandler.postDelayed({ endIntro() }, 3_000)
     }
 
     private fun endIntro() {
@@ -842,6 +1038,9 @@ class SubtitleService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         running = false
+        convActive = false; convPhase = ""
+        try { speechSynth?.stop() } catch (_: Exception) {}
+        speechSynth = null
         cancelIntro()
         try { audioThread?.interrupt() } catch (_: Exception) {}
         // Než zavřeme modely, počkej, než audio thread dobehne — jinak by acceptWaveForm

@@ -29,6 +29,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spkButton: Button
     private lateinit var langButton: Button
     private lateinit var asrButton: Button
+    private lateinit var convCzButton: Button
+    private lateinit var convSpkButton: Button
+    /** Požadavek konverzačního tlačítka čekající na oprávnění (0 = CZ, 1 = cizí jazyk). */
+    private var pendingConv: Int? = null
     private var selectedLangCode = Languages.DEFAULT_CODE
     private var asrEngine = "MLKIT"
     private lateinit var segValue: TextView
@@ -56,6 +60,8 @@ class MainActivity : AppCompatActivity() {
         spkButton = findViewById(R.id.spkButton)
         langButton = findViewById(R.id.langButton)
         asrButton = findViewById(R.id.asrButton)
+        convCzButton = findViewById(R.id.convCzButton)
+        convSpkButton = findViewById(R.id.convSpkButton)
 
         // ASR motor: MLKIT (výchozí) / VOSK — perzistentní, při běhu přepne modely
         asrEngine = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -75,6 +81,8 @@ class MainActivity : AppCompatActivity() {
 
         micButton.setOnClickListener { toggleMode(SubtitleService.MODE_MIC) }
         spkButton.setOnClickListener { toggleMode(SubtitleService.MODE_SPEAKER) }
+        convCzButton.setOnClickListener { convPress(0) }
+        convSpkButton.setOnClickListener { convPress(1) }
         findViewById<Button>(R.id.giftButton).setOnClickListener { openGift() }
 
         // Délka konverzace (1–40 s): ▼/▲ jako na PC verzi Titulky_5
@@ -141,7 +149,68 @@ class MainActivity : AppCompatActivity() {
         sendStart(mode)
     }
 
-    /** „Váš dar" — stejná funkce jako v Titulky_5 (open_gift): otevře dar.pdf.
+    /** Konverzační tlačítka: 0 = mikrofon CZ (poslech češtiny -> překlad),
+     *  1 = reproduktor cizí jazyk (přečte větu, pak poslech v cizím jazyku). */
+    private fun convPress(which: Int) {
+        val pair = Languages.byCode(selectedLangCode)
+        if (pair == null || pair.passthrough) {
+            Toast.makeText(this, "Vyber nejdřív cizí jazyk tlačítkem JAZYK", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (which == 0 && !Languages.reverseReady(this, pair.source)) {
+            Toast.makeText(
+                this,
+                "Reverzní model CZ→${pair.source} chybí (${Languages.reverseMissing(this, pair.source).joinToString()}).\nUmístění: ${Languages.reverseDir(this, pair.source).absolutePath}",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        if (which == 1 && !SubtitleService.running) {
+            Toast.makeText(this, "Nejdřív řekni větu tlačítkem CZ", Toast.LENGTH_LONG).show()
+            return
+        }
+        // Oprávnění: mikrofon + notifikace + overlay (stejně jako toggleMode, bez MediaProjection)
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!micOk || !notifOk) {
+            pendingConv = which
+            val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            if (!notifOk) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            ActivityCompat.requestPermissions(this, perms.toTypedArray(), REQ_AUDIO)
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Overlay permission vyžadována", Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        sendConv(which)
+    }
+
+    private fun sendConv(which: Int) {
+        val intent = Intent(this, SubtitleService::class.java).apply {
+            action = if (which == 0) SubtitleService.ACTION_CONV_CZ else SubtitleService.ACTION_CONV_SPEAK
+            putExtra(SubtitleService.EXTRA_LANG, selectedLangCode)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        updateStatusDelayed()
+    }
+
+    /** Popisky konverzačních tlačítek: CZ a zdrojový jazyk vybraného páru. */
+    private fun updateConvButtons() {
+        val pair = Languages.byCode(selectedLangCode)
+        convCzButton.text = "CZ"
+        convSpkButton.text = pair?.source ?: "EN"
+        val czActive = SubtitleService.convActive && SubtitleService.convPhase == "CZ"
+        val spkActive = SubtitleService.convActive &&
+            (SubtitleService.convPhase == "SPEAKING" || SubtitleService.convPhase == "FOREIGN")
+        convCzButton.backgroundTintList = if (czActive) ColorStateList.valueOf(ACTIVE_TINT) else null
+        convSpkButton.backgroundTintList = if (spkActive) ColorStateList.valueOf(ACTIVE_TINT) else null
+    }
+
+    /** „Váš dar” — stejná funkce jako v Titulky_5 (open_gift): otevře dar.pdf.
      *  PDF je v assets; Android 7+ neumí file:// URI, proto se nakopíruje do
      *  cacheDir a otevře přes FileProvider. */
     private fun openGift() {
@@ -221,6 +290,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateLangButton() {
         val pair = Languages.byCode(selectedLangCode)
         langButton.text = getString(R.string.btn_lang_fmt, pair?.label ?: "EN → CZ")
+        updateConvButtons()
     }
 
     /** Popisek tlačítka ASR motoru. */
@@ -292,6 +362,13 @@ class MainActivity : AppCompatActivity() {
     private fun updateStatus() {
         val pair = Languages.byCode(SubtitleService.activeLangCode)
         statusText.text = when {
+            SubtitleService.convActive && SubtitleService.convPhase == "CZ" ->
+                "Konverzace — poslouchám CZ…"
+            SubtitleService.convActive && SubtitleService.convPhase == "SPEAKING" ->
+                "Konverzace — říkám ${pair?.source ?: ""}…"
+            SubtitleService.convActive && SubtitleService.convPhase == "FOREIGN" ->
+                "Konverzace — poslouchám ${pair?.source ?: ""}…"
+            SubtitleService.convActive -> "Konverzace připravena — stiskni CZ nebo ${pair?.source ?: ""}"
             !SubtitleService.running -> "Stopped"
             SubtitleService.activeMode == SubtitleService.MODE_SPEAKER -> "Běží — reproduktor (loopback) · ${pair?.label ?: ""}"
             else -> "Běží — mikrofon · ${pair?.label ?: ""}"
@@ -301,6 +378,7 @@ class MainActivity : AppCompatActivity() {
         val spkActive = SubtitleService.running && SubtitleService.activeMode == SubtitleService.MODE_SPEAKER
         micButton.backgroundTintList = if (micActive) ColorStateList.valueOf(ACTIVE_TINT) else null
         spkButton.backgroundTintList = if (spkActive) ColorStateList.valueOf(ACTIVE_TINT) else null
+        updateConvButtons()
     }
 
     override fun onRequestPermissionsResult(
@@ -311,7 +389,9 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_AUDIO) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                toggleMode(pendingMode)
+                val conv = pendingConv
+                pendingConv = null
+                if (conv != null) convPress(conv) else toggleMode(pendingMode)
             } else {
                 Toast.makeText(this, "Microphone permission required", Toast.LENGTH_LONG).show()
             }

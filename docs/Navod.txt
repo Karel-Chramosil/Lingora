@@ -27,9 +27,31 @@ Jazyky
   už běží, přepne se pár živa za běhu (starý model se nejdřív uvolní z RAM).
 - Výchozí pár: EN → CZ
 
+Konverzační režim (tlačítka CZ / cizí jazyk)
+---------------------------------------------
+- Vedle sebe dvě tlačítka: mikrofon + „CZ" a reproduktor + kód cizího jazyka
+  podle volby JAZYK (např. EN). Funguje jen s vybraným cizím jazykem, ne CZ→CZ.
+- Stisk CZ: zapne mikrofon, řekni větu česky → překlad do cizího jazyka se
+  zobrazí v titulkách (reverzní model CZ→XX z disku, ASR Vosk čeština).
+  Poslech běží dál; po nastavené „Délce konverzace" bez nové věty titulek
+  zmizí a jde říct opravená věta (stará se už nepřečte). Opakovaný stisk CZ
+  konverzaci vypne.
+- Stisk reproduktoru: přečte přeloženou větu systémovým TTS (offline hlasy
+  zařízení) a hned po přečtení automaticky poslouchá v cizím jazyku →
+  překlad zpět do CZ se zobrazí v titulkách. Poslech běží dál; po nastavené
+  „Délce konverzace" bez nové věty titulek zmizí a jde říct opravená věta.
+  Pak se cyklus opakuje stiskem CZ.
+- Stav běží ve statusu i na podbarveném tlačítku (CZ = poslech češtiny,
+  reproduktor = říká / poslouchá cizím jazykem).
+- Stav k 23. 12. 2026: reverzní modely EN, DE, FR (přímé CZ→XX) a ES
+  přes cascade CZ→EN→ES (tools/export_reverse.py, ověřeno na PC) — všechny
+  pushnuty na zařízení. Ostatní jazyky zatím hlásí „reverzní model chybí".
+  Přečtení používá systémové TTS; NeuTTS Nano se nepoužívá (stažený je jen
+  backbone GGUF, chybí codec a vstup v IPA fonémech).
+
 Úvod a „Váš dar" (stejné jako Titulky_5)
 ----------------------------------------
-- Úvodní reklama se zobrazí jen jednou za spuštění programu (15 s v overlayi):
+- Úvodní reklama se zobrazí jen jednou za spuštění programu (3 s v overlayi):
   „Program Titulky - zdarma" (bílá) / „softrobot.cz" (červená). Během ní
   se titulky jen schovávají a ukážou po uplynutí (jinak „Poslouchám…").
   Další stisky MIKROFON/REPRODUKTOR reklamu už neopakují.

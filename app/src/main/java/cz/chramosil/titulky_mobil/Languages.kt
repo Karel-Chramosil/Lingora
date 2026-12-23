@@ -125,19 +125,79 @@ object Languages {
         else -> null
     }
 
-    fun tokensDisk(context: Context, pair: LangPair): Triple<Int, Int, Int> {
-        val f = File(diskDir(context, pair.code), "meta.json")
+    fun tokensDisk(context: Context, pair: LangPair): Triple<Int, Int, Int> =
+        tokensDiskByDir(diskDir(context, pair.code), pair.code)
+
+    /** Tokeny z meta.json v daném adresáři modelu (DISK páry i reverzní CZ→XX). */
+    fun tokensDiskByDir(dir: File, codeLabel: String): Triple<Int, Int, Int> {
+        val f = File(dir, "meta.json")
         return try {
             if (f.exists() && f.length() > 0) {
                 val o = org.json.JSONObject(f.readText(Charsets.UTF_8))
                 Triple(o.optInt("start_id", 62508), o.optInt("eos_id", 0), o.optInt("max_new", 64))
             } else {
-                android.util.Log.w("Languages", "meta.json chybí pro ${pair.code} — použity výchozí tokeny 62508/0/64")
+                android.util.Log.w("Languages", "meta.json chybí pro $codeLabel — použity výchozí tokeny 62508/0/64")
                 Triple(62508, 0, 64)
             }
         } catch (e: Exception) {
-            android.util.Log.w("Languages", "meta.json pro ${pair.code} chybí/nečetné — výchozí tokeny", e)
+            android.util.Log.w("Languages", "meta.json pro $codeLabel chybí/nečetné — výchozí tokeny", e)
             Triple(62508, 0, 64)
         }
+    }
+
+    // ---- Reverzní překlad CZ -> cizí jazyk (konverzační režim, tlačítko 1) ----
+    /** Adresář reverzního modelu: getExternalFilesDir/models/CZ-<ZDROJ> (např. CZ-EN). */
+    fun reverseDir(context: Context, foreignSource: String): File =
+        File(context.getExternalFilesDir(null), "models/CZ-$foreignSource")
+
+    /** Soubory reverzního modelu (bez asr.zip — ASR češtiny je v assets APK). */
+    val REVERSE_REQUIRED_FILES = listOf("encoder.onnx", "decoder.onnx", "vocab.json", "source_scores.json")
+
+    /** Reverzní cascade: cizí jazyk -> mezipar, přes který se překládá (ES: CZ->EN->ES).
+     *  Přímý opus-mt-cs-es neexistuje. Ostatní jazyky mají přímý model CZ-<XX>. */
+    val REVERSE_CASCADE_VIA: Map<String, String> = mapOf("ES" to "EN")
+
+    /** Adresář modelu páru <FROM>-<TO> na disku (reverzní i druhý skok cascade). */
+    fun pairDir(context: Context, fromSource: String, toSource: String): File =
+        File(context.getExternalFilesDir(null), "models/$fromSource-$toSource")
+
+    private fun dirReady(dir: File): Boolean =
+        REVERSE_REQUIRED_FILES.all { File(dir, it).exists() && File(dir, it).length() > 0 }
+
+    private fun dirMissing(dir: File): List<String> =
+        REVERSE_REQUIRED_FILES.filter { !File(dir, it).exists() || File(dir, it).length() == 0L }
+
+    fun reverseReady(context: Context, foreignSource: String): Boolean {
+        val via = REVERSE_CASCADE_VIA[foreignSource]
+        return if (via != null) {
+            dirReady(pairDir(context, "CZ", via)) && dirReady(pairDir(context, via, foreignSource))
+        } else {
+            dirReady(reverseDir(context, foreignSource))
+        }
+    }
+
+    fun reverseMissing(context: Context, foreignSource: String): List<String> {
+        val via = REVERSE_CASCADE_VIA[foreignSource]
+        return if (via != null) {
+            dirMissing(pairDir(context, "CZ", via)) + dirMissing(pairDir(context, via, foreignSource))
+        } else {
+            dirMissing(reverseDir(context, foreignSource))
+        }
+    }
+
+    /** Locale pro systémové TTS (přečtení přeložené věty, tlačítko 2). */
+    fun ttsLocale(source: String): java.util.Locale = when (source) {
+        "CZ" -> java.util.Locale("cs", "CZ")
+        "EN" -> java.util.Locale.US
+        "DE" -> java.util.Locale.GERMANY
+        "FR" -> java.util.Locale.FRANCE
+        "IT" -> java.util.Locale.ITALY
+        "ES" -> java.util.Locale("es", "ES")
+        "PL" -> java.util.Locale("pl", "PL")
+        "UK" -> java.util.Locale("uk", "UA")
+        "RUS" -> java.util.Locale("ru", "RU")
+        "CHN" -> java.util.Locale.Builder().setLanguage("cmn").setScript("Hans").setRegion("CN").build()
+        "JP" -> java.util.Locale.JAPAN
+        else -> java.util.Locale.US
     }
 }
