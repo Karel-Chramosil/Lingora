@@ -73,6 +73,10 @@ Požadavky:
    - Volná RAM: aplikace za běhu spotřebovává ~1,2 GB.
 
 Postup:
+   0. Stáhnout app-debug.apk z GitHub Releases:
+      https://github.com/Karel-Chramosil/Lingora/releases/latest
+      (APK se záměrně neukládá do historie gitu — *.apk je v .gitignore;
+       aktuální build je vždy v nejnovějším Release.)
    1. Zkopírovat app-debug.apk do telefonu (USB kabel/MTP, e-mail, cloud,
       libovolně — APK je soběstačné, internet k běhu není potřeba).
    2. Na telefonu povolit instalaci z neznámých zdrojů
