@@ -589,13 +589,25 @@ class SubtitleService : Service() {
         val env = OrtEnvironment.getEnvironment()
         fun loadTranslator(from: String, to: String): Translator {
             val dir = Languages.pairDir(this, from, to)
-            val (startId, eosId, maxNew) = Languages.tokensDiskByDir(dir, "$from-$to")
-            return Translator(
-                env,
-                java.io.File(dir, "encoder.onnx").absolutePath,
-                java.io.File(dir, "decoder.onnx").absolutePath,
-                UnigramTokenizer.fromFiles(dir), startId, eosId, maxNew,
-            )
+            return if (Languages.dirReadyPublic(dir)) {
+                val (startId, eosId, maxNew) = Languages.tokensDiskByDir(dir, "$from-$to")
+                Translator(
+                    env,
+                    java.io.File(dir, "encoder.onnx").absolutePath,
+                    java.io.File(dir, "decoder.onnx").absolutePath,
+                    UnigramTokenizer.fromFiles(dir), startId, eosId, maxNew,
+                )
+            } else {
+                // Fallback: model zabalený v assets APK (bez PC/adb).
+                val prefix = "models/reverse/$from-$to"
+                val (startId, eosId, maxNew) = Languages.tokensFromAssets(this, from, to)
+                Translator(
+                    env,
+                    extractAsset("$prefix/encoder.onnx", "rev_${from}_${to}_encoder.onnx"),
+                    extractAsset("$prefix/decoder.onnx", "rev_${from}_${to}_decoder.onnx"),
+                    UnigramTokenizer.fromAssets(assets, prefix), startId, eosId, maxNew,
+                )
+            }
         }
         val via = Languages.REVERSE_CASCADE_VIA[pair.source]
         translator = if (via != null) {

@@ -30,10 +30,11 @@ class UnigramTokenizer private constructor(
         const val PAD_ID = 62508
         const val START_ID = 62508 // decoder_start_token_id
 
-        /** Načtení z assets APK (BUNDLED páry: EN→CZ). */
-        fun fromAssets(assetRes: android.content.res.AssetManager): UnigramTokenizer {
-            val scores = assetRes.open("models/source_scores.json").use { parseScores(it) }
-            val vocab = assetRes.open("models/vocab.json").use { parseVocab(it) }
+        /** Načtení z assets APK (BUNDLED páry: EN→CZ; reverzní CZ→XX pod prefixem
+         *  "models/reverse/<KÓD>"). */
+        fun fromAssets(assetRes: android.content.res.AssetManager, prefix: String = "models"): UnigramTokenizer {
+            val scores = assetRes.open("$prefix/source_scores.json").use { parseScores(it) }
+            val vocab = assetRes.open("$prefix/vocab.json").use { parseVocab(it) }
             return UnigramTokenizer(scores, vocab)
         }
 

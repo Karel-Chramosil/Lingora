@@ -164,15 +164,40 @@ object Languages {
     private fun dirReady(dir: File): Boolean =
         REVERSE_REQUIRED_FILES.all { File(dir, it).exists() && File(dir, it).length() > 0 }
 
+    /** Veřejná verze pro SubtitleService (výběr disk vs. assets při načítání). */
+    fun dirReadyPublic(dir: File): Boolean = dirReady(dir)
+
     private fun dirMissing(dir: File): List<String> =
         REVERSE_REQUIRED_FILES.filter { !File(dir, it).exists() || File(dir, it).length() == 0L }
+
+    /** Reverzní model v assets APK (od v1.1.0 zabalený — funguje bez PC/adb). */
+    fun assetReverseReady(context: Context, fromSource: String, toSource: String): Boolean {
+        val prefix = "models/reverse/$fromSource-$toSource"
+        return REVERSE_REQUIRED_FILES.all { name ->
+            try { context.assets.open("$prefix/$name").use { true } } catch (_: Exception) { false }
+        }
+    }
+
+    /** Tokeny reverzního modelu z meta.json v assets (fallback, když není na disku). */
+    fun tokensFromAssets(context: Context, fromSource: String, toSource: String): Triple<Int, Int, Int> {
+        return try {
+            context.assets.open("models/reverse/$fromSource-$toSource/meta.json").use { ins ->
+                val o = org.json.JSONObject(String(ins.readBytes(), Charsets.UTF_8))
+                Triple(o.optInt("start_id", 62508), o.optInt("eos_id", 0), o.optInt("max_new", 64))
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("Languages", "meta.json v assets pro $fromSource-$toSource chybí — výchozí tokeny", e)
+            Triple(62508, 0, 64)
+        }
+    }
 
     fun reverseReady(context: Context, foreignSource: String): Boolean {
         val via = REVERSE_CASCADE_VIA[foreignSource]
         return if (via != null) {
-            dirReady(pairDir(context, "CZ", via)) && dirReady(pairDir(context, via, foreignSource))
+            (dirReady(pairDir(context, "CZ", via)) || assetReverseReady(context, "CZ", via)) &&
+                (dirReady(pairDir(context, via, foreignSource)) || assetReverseReady(context, via, foreignSource))
         } else {
-            dirReady(reverseDir(context, foreignSource))
+            dirReady(reverseDir(context, foreignSource)) || assetReverseReady(context, "CZ", foreignSource)
         }
     }
 

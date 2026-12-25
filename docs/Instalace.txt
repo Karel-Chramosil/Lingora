@@ -105,8 +105,11 @@ C) INSTALACE PŘES ADB (Z VÝVOJOVÉHO PC)
    6. Odinstalace: adb uninstall cz.chramosil.titulky_mobil
 
    REVERZNÍ MODELY PRO KONVERZAČNÍ REŽIM (tlačítko CZ):
+   Od verze v1.1.0 jsou reverzní modely CZ->EN/DE/FR a EN->ES zabalené
+   přímo v app-debug.apk (assets/models/reverse/) — stačí stáhnout APK z
+   Releases, žádný adb push není potřeba. Následující postup platí jen pro
+   starší verze bez vestavěných modelů:
    EN->CZ běží z APK, ale překlad CZ->cizí jazyk potřebuje modely na disku
-   telefonu — bez nich tlačítko CZ hlásí „Reverzní model CZ->EN chybí".
    Modely jsou v GitHub Release v1.0.0 (soubory CZ-EN_*, CZ-DE_*, CZ-FR_*,
    EN-ES_*). Stačí jeden jazyk:
       1. Stáhnout z https://github.com/Karel-Chramosil/Lingora/releases/tag/v1.0.0
