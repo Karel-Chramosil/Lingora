@@ -104,6 +104,26 @@ C) INSTALACE PŘES ADB (Z VÝVOJOVÉHO PC)
       POZOR: install -r zabije běžící službu — restartovat aplikaci.
    6. Odinstalace: adb uninstall cz.chramosil.titulky_mobil
 
+   REVERZNÍ MODELY PRO KONVERZAČNÍ REŽIM (tlačítko CZ):
+   EN->CZ běží z APK, ale překlad CZ->cizí jazyk potřebuje modely na disku
+   telefonu — bez nich tlačítko CZ hlásí „Reverzní model CZ->EN chybí".
+   Modely jsou v GitHub Release v1.0.0 (soubory CZ-EN_*, CZ-DE_*, CZ-FR_*,
+   EN-ES_*). Stačí jeden jazyk:
+      1. Stáhnout z https://github.com/Karel-Chramosil/Lingora/releases/tag/v1.0.0
+         např. pro angličtinu: CZ-EN_encoder.onnx, CZ-EN_decoder.onnx,
+         CZ-EN_vocab.json, CZ-EN_source_scores.json, CZ-EN_meta.json
+      2. Na PC (git-bash / PowerShell):
+         adb shell mkdir -p /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN
+         adb push CZ-EN_encoder.onnx /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/encoder.onnx
+         adb push CZ-EN_decoder.onnx /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/decoder.onnx
+         adb push CZ-EN_vocab.json /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/vocab.json
+         adb push CZ-EN_source_scores.json /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/source_scores.json
+         adb push CZ-EN_meta.json /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/meta.json
+      3. Ověřit: adb shell ls -l /sdcard/Android/data/cz.chramosil.titulky_mobil/files/models/CZ-EN/
+         (pro DE/FR obdobně do CZ-DE/ resp. CZ-FR/; pro ES navíc EN-ES_*
+          do adresáře EN-ES/ — španělština překládá přes cascade CZ->EN->ES).
+      POZOR: Android/data je přístupné jen přes adb (ne z průzkumníku souborů).
+
 --------------------------------------------------------------------
 D) OPRÁVNĚNÍ PŘI PRVNÍM SPUŠTĚNÍ
 --------------------------------------------------------------------
